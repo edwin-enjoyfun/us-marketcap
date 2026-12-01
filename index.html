@@ -103,7 +103,6 @@
             <i data-lucide="chevron-left" class="w-4 h-4"></i>
           </button>
           <input id="datePicker" type="date" class="px-3 py-1.5 text-sm font-semibold tabular-nums rounded-lg border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-          <select id="dateSelect" aria-label="거래일 선택" class="px-3 py-1.5 text-sm font-medium tabular-nums rounded-lg border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
           <button id="nextDateBtn" type="button" title="다음 거래일" class="p-2 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition">
             <i data-lucide="chevron-right" class="w-4 h-4"></i>
           </button>
@@ -760,13 +759,6 @@
     // 6. UI Rendering
     // =========================================================================
     function populateDateSelect() {
-      const sel = document.getElementById("dateSelect");
-      const datesDesc = [...dataset.dates].reverse();
-      sel.innerHTML = datesDesc
-        .map(d => `<option value="${d}">${d}</option>`)
-        .join("");
-      sel.value = state.selectedDate;
-
       const picker = document.getElementById("datePicker");
       picker.min = dataset.dates[0];
       picker.max = dataset.dates[dataset.dates.length - 1];
@@ -784,7 +776,6 @@
 
       // Sync date controls
       const dateIdx = dataset.dates.indexOf(state.selectedDate);
-      document.getElementById("dateSelect").value = state.selectedDate;
       document.getElementById("datePicker").value = state.selectedDate;
       document.getElementById("prevDateBtn").disabled = dateIdx <= 0;
       document.getElementById("nextDateBtn").disabled = dateIdx >= dataset.dates.length - 1;
@@ -1346,11 +1337,6 @@
 
       document.getElementById("latestDateBtn").addEventListener("click", () => {
         state.selectedDate = dataset.dates[dataset.dates.length - 1];
-        renderAll();
-      });
-
-      document.getElementById("dateSelect").addEventListener("change", e => {
-        state.selectedDate = e.target.value;
         renderAll();
       });
 
