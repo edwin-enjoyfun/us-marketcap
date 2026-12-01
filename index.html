@@ -1,0 +1,1458 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>나스닥 100 · S&P 500 시가총액 상위 100위 일자별 조회</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Segoe UI', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+            <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900 truncate">
+                S&amp;P 500 · 나스닥 100 상위 100위 통합 조회
+              </h1>
+              <span id="dataSourceBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                2026.11 기준 실데이터 + 일별 시뮬레이션
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">
+              S&amp;P 500 시가총액 100위 ∪ 나스닥 100 시가총액 100위 통합 리스트 · 최근 1개월 진입/이탈 종목 포함 표시
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <button id="reloadLiveDataBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition shadow-xs">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>최신 데이터 새로고침</span>
+          </button>
+          <button id="openImportBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition">
+            <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+            <span>CSV/JSON 가져오기</span>
+          </button>
+          <button id="exportCsvBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800 transition">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>현재 순위표 CSV 저장</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- Control Bar: Universe + Date Picker -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+      <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+        <!-- Universe Toggle -->
+        <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">조회 지수</span>
+          <div id="universeTabs" class="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200 w-fit" role="tablist">
+            <button type="button" data-universe="COMBINED" class="universe-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition">
+              통합 (S&amp;P 100위 ∪ 나스닥 100위)
+            </button>
+            <button type="button" data-universe="SP500" class="universe-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition">
+              S&amp;P 500
+            </button>
+            <button type="button" data-universe="NDX100" class="universe-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition">
+              나스닥 100
+            </button>
+          </div>
+        </div>
+
+        <!-- Date Navigation -->
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 mr-1">조회 기준일</span>
+          <button id="prevDateBtn" type="button" title="이전 거래일" class="p-2 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition">
+            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+          </button>
+          <input id="datePicker" type="date" class="px-3 py-1.5 text-sm font-semibold tabular-nums rounded-lg border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <select id="dateSelect" aria-label="거래일 선택" class="px-3 py-1.5 text-sm font-medium tabular-nums rounded-lg border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+          <button id="nextDateBtn" type="button" title="다음 거래일" class="p-2 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition">
+            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+          </button>
+          <button id="latestDateBtn" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition">
+            최신일
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI Summary Strip -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-100">
+        <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5">
+          <div class="text-xs font-medium text-slate-500">표시 종목 수 (최근 1개월 이탈 포함)</div>
+          <div id="kpiStockCount" class="text-xl sm:text-2xl font-bold tabular-nums text-slate-900 mt-1">-</div>
+          <div id="kpiCountSub" class="text-[11px] text-slate-500 mt-0.5">-</div>
+        </div>
+        <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5">
+          <div class="text-xs font-medium text-slate-500">구성종목 합산 시가총액</div>
+          <div id="kpiTotalCap" class="text-xl sm:text-2xl font-bold tabular-nums text-slate-900 mt-1">-</div>
+          <div id="kpiCapSub" class="text-[11px] text-slate-500 mt-0.5">-</div>
+        </div>
+        <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5">
+          <div id="kpiCutoffTitle" class="text-xs font-medium text-slate-500">S&amp;P 500 100위 커트라인</div>
+          <div id="kpiCutoffCap" class="text-xl sm:text-2xl font-bold tabular-nums text-slate-900 mt-1">-</div>
+          <div id="kpiCutoffStock" class="text-[11px] text-slate-500 mt-0.5 truncate">-</div>
+        </div>
+        <div class="rounded-xl bg-indigo-50/60 border border-indigo-200/80 p-3.5">
+          <div class="text-xs font-semibold text-indigo-700">최근 1개월 순위표 변동</div>
+          <div id="kpiMovementSummary" class="text-xl sm:text-2xl font-bold tabular-nums text-slate-900 mt-1">-</div>
+          <div id="kpiWindowLabel" class="text-[11px] text-indigo-700/80 mt-0.5">-</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Top 100 Table Section -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="p-4 sm:p-5 border-b border-slate-200 space-y-3">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900 flex items-center flex-wrap gap-2">
+              <span id="tableHeadingText">S&amp;P 500 100위 · 나스닥 100 100위 통합 순위표</span>
+              <span id="tableDateTag" class="text-xs font-semibold tabular-nums px-2 py-0.5 rounded-md bg-slate-100 text-slate-600"></span>
+              <span id="tableCountTag" class="text-xs font-semibold tabular-nums px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700"></span>
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">최근 1개월 내 신규 진입(NEW) 및 100위 밖 탈락(이탈) 종목을 함께 표시합니다. 행 클릭 시 30일 순위 추이 확인.</p>
+          </div>
+
+          <!-- Filters -->
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="relative">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="searchInput" type="text" placeholder="티커 또는 기업명 검색..." class="pl-9 pr-3 py-1.5 text-xs sm:text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 w-48 sm:w-56" />
+            </div>
+            <select id="statusFilter" aria-label="상태 필터" class="px-3 py-1.5 text-xs sm:text-sm rounded-lg border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="ALL">전체 (포함 + 최근 1개월 이탈)</option>
+              <option value="ACTIVE_ONLY">현재 100위권 포함 종목만</option>
+              <option value="NEW_ENTRY">최근 1개월 신규 진입 (NEW)</option>
+              <option value="DROPPED">최근 1개월 탈락 종목 (이탈)</option>
+              <option value="RANK_UP">전일 대비 순위 상승</option>
+              <option value="RANK_DOWN">전일 대비 순위 하락</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto custom-scroll">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <th class="py-3 pl-4 pr-2 w-20 cursor-pointer hover:text-slate-900 select-none" data-sort="rank">
+                순위 <span class="sort-indicator" data-col="rank">▲</span>
+              </th>
+              <th class="py-3 px-3 cursor-pointer hover:text-slate-900 select-none" data-sort="ticker">
+                종목 (티커 / 기업명) <span class="sort-indicator" data-col="ticker"></span>
+              </th>
+              <th class="py-3 px-3">소속 지수</th>
+              <th class="py-3 px-3 text-right cursor-pointer hover:text-slate-900 select-none" data-sort="marketCap">
+                시가총액 <span class="sort-indicator" data-col="marketCap"></span>
+              </th>
+              <th class="py-3 px-3 text-right hidden sm:table-cell">주가 ($)</th>
+              <th class="py-3 px-3 text-right cursor-pointer hover:text-slate-900 select-none" data-sort="changePct">
+                전일대비 <span class="sort-indicator" data-col="changePct"></span>
+              </th>
+              <th class="py-3 pl-3 pr-4 text-right">최근 1개월 상태</th>
+            </tr>
+          </thead>
+          <tbody id="top100TableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+        </table>
+      </div>
+      <div id="tableEmptyState" class="hidden py-12 text-center text-sm text-slate-500">
+        검색 조건에 일치하는 종목이 없습니다.
+      </div>
+    </section>
+
+    <footer class="text-center text-xs text-slate-400 pb-6">
+      GitHub Actions를 통해 매일 미국 장 마감 후 Yahoo Finance 실제 일별 종가·시가총액(<code>data/marketcap_daily.json</code>)이 자동 갱신됩니다.
+    </footer>
+  </main>
+
+  <!-- Stock Detail Modal -->
+  <div id="stockModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span id="modalTicker" class="text-lg font-extrabold text-slate-900"></span>
+            <span id="modalBadges" class="flex items-center gap-1"></span>
+          </div>
+          <p id="modalName" class="text-xs text-slate-500 truncate mt-0.5"></p>
+        </div>
+        <button id="closeStockModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div class="grid grid-cols-3 gap-3">
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+            <div class="text-[11px] text-slate-500">선택일 순위</div>
+            <div id="modalRank" class="text-lg font-bold tabular-nums text-slate-900 mt-0.5">-</div>
+          </div>
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+            <div class="text-[11px] text-slate-500">선택일 시가총액</div>
+            <div id="modalCap" class="text-lg font-bold tabular-nums text-slate-900 mt-0.5">-</div>
+          </div>
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+            <div class="text-[11px] text-slate-500">최근 1개월 100위 변동</div>
+            <div id="modalStatus" class="text-xs font-bold mt-1.5">-</div>
+          </div>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-700">최근 30일 순위 추이 (붉은 점선: 100위 경계)</span>
+            <span id="modalRangeLabel" class="text-[11px] text-slate-400 tabular-nums"></span>
+          </div>
+          <div class="relative h-60">
+            <canvas id="stockHistoryChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import CSV/JSON Modal -->
+  <div id="importModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">일별 시가총액 데이터 가져오기 (CSV / JSON)</h3>
+        <button id="closeImportModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4">
+        <p class="text-xs text-slate-600 leading-relaxed">
+          보유 중인 실제 일별 시가총액 데이터를 업로드하면 대시보드가 즉시 해당 데이터로 전환됩니다.
+          CSV 컬럼 형식: <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800">date,ticker,name,inSP500,inNDX,marketCapB,price,sector</code>
+        </p>
+        <div class="border-2 border-dashed border-slate-300 rounded-xl p-6 text-center hover:border-indigo-400 transition">
+          <i data-lucide="file-spreadsheet" class="w-8 h-8 text-indigo-500 mx-auto mb-2"></i>
+          <label for="fileInput" class="cursor-pointer inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 transition">
+            <span>CSV 또는 JSON 파일 선택</span>
+          </label>
+          <input id="fileInput" type="file" accept=".csv,.json" class="hidden" />
+          <p class="text-[11px] text-slate-400 mt-2">marketCapB는 십억 달러($B) 단위 숫자 (예: 5090 = $5.09T)</p>
+        </div>
+        <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+          <button id="downloadSampleCsvBtn" type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>샘플 CSV 템플릿 받기</span>
+          </button>
+          <button id="resetDefaultDataBtn" type="button" class="text-xs font-semibold text-slate-600 hover:text-slate-900 inline-flex items-center gap-1">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+            <span>기본 데이터로 복원</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm px-4 py-3 rounded-xl bg-slate-900 text-white text-xs font-medium shadow-lg flex items-center gap-2"></div>
+
+  <script>
+    // =========================================================================
+    // 1. Grounded Nov 2026 Baseline Constituents (Arincen S&P 500 Top 120 + Nasdaq-100 All 100)
+    // Format: [ticker, name, marketCapB, price, dayChgPct, sector, inSP500, inNDX]
+    // =========================================================================
+    const BASELINE_STOCKS = [
+      ["AAPL", "Apple", 5090.00, 350.49, 2.37, "Technology", 1, 1],
+      ["NVDA", "NVIDIA", 4310.00, 178.61, -4.32, "Technology", 1, 1],
+      ["MSFT", "Microsoft", 4050.00, 545.39, 2.77, "Technology", 1, 1],
+      ["GOOGL", "Alphabet", 3540.00, 288.14, 1.20, "Communication Services", 1, 1],
+      ["AMZN", "Amazon.com", 2890.00, 267.01, 2.95, "Consumer Discretionary", 1, 1],
+      ["SPCX", "Space Exploration Technologies", 1940.00, 143.16, 0.73, "Industrials", 0, 1],
+      ["META", "Meta Platforms", 1640.00, 641.40, 5.11, "Communication Services", 1, 1],
+      ["AVGO", "Broadcom", 1530.00, 319.58, 9.04, "Technology", 1, 1],
+      ["TSLA", "Tesla", 1490.00, 378.01, 5.54, "Consumer Discretionary", 1, 1],
+      ["LLY", "Eli Lilly & Co", 1260.00, 1411.93, 4.28, "Healthcare", 1, 0],
+      ["BRK/B", "Berkshire Hathaway", 1230.00, 574.77, 0.65, "Financials", 1, 0],
+      ["WMT", "Walmart", 996.40, 125.59, 0.10, "Consumer Staples", 1, 1],
+      ["JPM", "JPMorgan Chase & Co", 908.28, 342.03, 2.25, "Financials", 1, 0],
+      ["AMD", "Advanced Micro Devices", 834.72, 508.95, 13.34, "Technology", 1, 1],
+      ["MU", "Micron Technology", 830.11, 733.69, 6.28, "Technology", 1, 1],
+      ["V", "VISA", 788.06, 422.37, -0.07, "Financials", 1, 0],
+      ["JNJ", "Johnson & Johnson", 679.15, 282.12, 2.13, "Healthcare", 1, 0],
+      ["XOM", "Exxon Mobil", 672.13, 164.77, -0.66, "Energy", 1, 0],
+      ["ASML", "ASML Holding", 580.91, 1507.22, -0.40, "Technology", 0, 1],
+      ["MA", "Mastercard", 571.20, 655.66, 0.45, "Financials", 1, 0],
+      ["ABBV", "AbbVie", 518.37, 293.26, 0.62, "Healthcare", 1, 0],
+      ["COST", "Costco Wholesale", 472.42, 1066.10, 1.19, "Consumer Staples", 1, 1],
+      ["KO", "Coca-Cola Company", 413.09, 96.03, 0.36, "Consumer Staples", 1, 0],
+      ["CVX", "Chevron", 411.30, 210.79, -0.89, "Energy", 1, 0],
+      ["PLTR", "Palantir Technologies", 407.81, 169.25, 5.52, "Technology", 1, 1],
+      ["PG", "Procter & Gamble", 390.08, 168.30, 1.76, "Consumer Staples", 1, 0],
+      ["CSCO", "Cisco Systems", 388.98, 98.66, 5.16, "Technology", 1, 1],
+      ["ORCL", "Oracle", 373.50, 119.80, 3.27, "미분류", 1, 0],
+      ["MRK", "Merck & Co", 366.66, 148.73, 1.38, "Healthcare", 1, 0],
+      ["UNH", "UnitedHealth Group", 356.15, 397.48, 0.84, "Healthcare", 1, 0],
+      ["HD", "Home Depot", 352.60, 353.42, 2.91, "Consumer Discretionary", 1, 0],
+      ["BAC", "Bank of America", 348.98, 50.58, 2.36, "미분류", 1, 0],
+      ["GE", "General Electric", 348.15, 335.55, 3.78, "미분류", 1, 0],
+      ["INTC", "Intel", 315.60, 59.38, 5.51, "Technology", 1, 1],
+      ["PM", "Philip Morris International", 301.00, 193.12, -2.39, "Consumer Staples", 1, 0],
+      ["AMAT", "Applied Materials", 294.13, 370.63, 11.41, "Technology", 1, 1],
+      ["MS", "Morgan Stanley", 292.46, 187.11, 3.14, "Financials", 1, 0],
+      ["LRCX", "Lam Research", 276.98, 221.33, 10.47, "Technology", 1, 1],
+      ["CAT", "Caterpillar", 274.01, 598.81, 7.24, "Industrials", 1, 0],
+      ["PANW", "Palo Alto Networks", 270.76, 330.82, 5.44, "Technology", 1, 1],
+      ["TXN", "Texas Instruments", 270.32, 295.68, 6.71, "Technology", 1, 1],
+      ["TMO", "Thermo Fisher Scientific", 267.41, 721.72, 3.86, "Healthcare", 1, 0],
+      ["RTX", "Raytheon Technologies", 264.92, 196.32, 3.58, "Industrials", 1, 0],
+      ["NFLX", "Netflix", 262.41, 63.91, 0.81, "Communication Services", 1, 1],
+      ["GS", "Goldman Sachs Group", 261.45, 906.44, 4.71, "Financials", 1, 0],
+      ["WFC", "Wells Fargo & Co", 256.66, 85.50, 1.84, "Financials", 1, 0],
+      ["AMGN", "Amgen", 251.57, 465.08, 1.07, "Healthcare", 1, 1],
+      ["LIN", "Linde", 238.87, 520.32, 1.01, "Materials", 1, 1],
+      ["ANET", "Arista Networks", 235.33, 186.27, 9.09, "Technology", 1, 0],
+      ["CRWD", "CrowdStrike Holdings", 234.04, 228.57, 5.39, "Technology", 1, 1],
+      ["IBM", "International Business Machines", 232.64, 246.15, 0.51, "Technology", 1, 0],
+      ["DELL", "Dell Technologies", 220.12, 346.21, 5.37, "Technology", 1, 0],
+      ["GEV", "GE Vernova", 219.46, 829.16, 7.06, "미분류", 1, 0],
+      ["AXP", "American Express", 217.51, 324.37, 1.04, "미분류", 1, 0],
+      ["GILD", "Gilead Sciences", 210.01, 169.32, 1.47, "Healthcare", 1, 1],
+      ["DIS", "Walt Disney Company", 205.70, 119.13, 2.05, "Communication Services", 1, 0],
+      ["C", "Citigroup", 201.89, 121.97, 2.43, "Financials", 1, 0],
+      ["APH", "Amphenol", 199.34, 80.73, 8.28, "미분류", 1, 0],
+      ["MCD", "McDonald's", 198.66, 281.48, 1.82, "Consumer Discretionary", 1, 0],
+      ["KLAC", "KLA", 197.29, 151.42, 9.56, "Technology", 1, 1],
+      ["ARM", "Arm Holdings", 194.06, 181.36, -2.64, "Technology", 0, 1],
+      ["PEP", "PepsiCo", 193.34, 141.88, 0.40, "Consumer Staples", 1, 1],
+      ["ABT", "Abbott Laboratories", 191.43, 110.53, 0.54, "Healthcare", 1, 0],
+      ["ADI", "Analog Devices", 191.24, 394.67, 8.66, "Technology", 1, 1],
+      ["VZ", "Verizon Communications", 191.00, 46.09, 0.81, "Communication Services", 1, 0],
+      ["SHOP", "Shopify", 188.58, 146.58, -3.61, "미분류", 0, 1],
+      ["BLK", "BlackRock", 187.62, 1214.96, 3.06, "Financials", 1, 0],
+      ["DE", "Deere & Company", 186.39, 691.28, 2.91, "Industrials", 1, 0],
+      ["QCOM", "QUALCOMM", 183.45, 171.45, 3.65, "Technology", 1, 1],
+      ["NEE", "NextEra Energy", 182.21, 86.88, -0.08, "Utilities", 1, 0],
+      ["WELL", "Welltower", 181.46, 247.35, 0.93, "Real Estate", 1, 0],
+      ["TMUS", "T-Mobile US", 178.68, 168.68, 4.16, "Communication Services", 1, 1],
+      ["CRM", "Salesforce", 176.86, 214.90, 0.58, "Technology", 1, 0],
+      ["UNP", "Union Pacific", 176.44, 297.00, 2.34, "Industrials", 1, 0],
+      ["PFE", "Pfizer", 166.66, 29.24, -0.51, "Healthcare", 1, 0],
+      ["DHR", "Danaher", 165.30, 235.14, 2.10, "Healthcare", 1, 0],
+      ["ISRG", "Intuitive Surgical", 162.72, 460.60, 1.73, "Healthcare", 1, 1],
+      ["SCHW", "Charles Schwab Corp", 160.34, 92.72, 1.34, "Financials", 1, 0],
+      ["COP", "ConocoPhillips", 159.02, 134.50, -1.28, "미분류", 1, 0],
+      ["TJX", "TJX Companies", 151.99, 138.18, 2.13, "Consumer Discretionary", 1, 0],
+      ["ACN", "Accenture", 150.27, 254.38, -2.34, "Technology", 1, 0],
+      ["T", "AT&T", 146.92, 21.81, 0.86, "Communication Services", 1, 0],
+      ["UBER", "Uber Technologies", 145.28, 71.15, 3.72, "Technology", 1, 0],
+      ["VRTX", "Vertex Pharmaceuticals", 139.68, 550.92, 0.71, "Healthcare", 1, 1],
+      ["ETN", "Eaton", 139.60, 359.34, 5.13, "미분류", 1, 0],
+      ["MRVL", "Marvell Technology", 139.06, 154.55, 9.52, "Technology", 1, 1],
+      ["CB", "Chubb", 138.87, 363.47, -0.43, "Financials", 1, 0],
+      ["BA", "Boeing Company", 136.61, 172.39, -0.55, "미분류", 1, 0],
+      ["SPGI", "S&P Global", 136.55, 471.01, 0.73, "Financials", 1, 0],
+      ["LMT", "Lockheed Martin", 135.93, 588.42, 3.78, "Industrials", 1, 0],
+      ["APP", "AppLovin", 135.89, 410.15, 4.84, "Communication Services", 1, 1],
+      ["PGR", "Progressive", 131.82, 227.52, -0.12, "Financials", 1, 0],
+      ["MDT", "Medtronic", 131.48, 102.79, 0.95, "Healthcare", 1, 0],
+      ["LOW", "Lowe's Companies", 130.22, 232.10, 3.34, "Consumer Discretionary", 1, 0],
+      ["NEM", "Newmont", 130.04, 125.14, 3.45, "Materials", 1, 0],
+      ["BMY", "Bristol-Myers Squibb", 127.03, 62.15, -0.02, "Healthcare", 1, 0],
+      ["SNDK", "SanDisk", 126.13, 886.40, 6.17, "Technology", 1, 1],
+      ["MO", "Altria Group", 126.08, 75.80, -0.43, "Consumer Staples", 1, 0],
+      ["SBUX", "Starbucks", 124.72, 109.39, 3.80, "Consumer Discretionary", 1, 1],
+      ["PLD", "Prologis", 124.10, 130.56, 2.83, "Real Estate", 1, 0],
+      ["SYK", "Stryker", 124.02, 325.78, -0.02, "Healthcare", 1, 0],
+      ["MCK", "McKesson", 122.30, 1059.25, -0.15, "Healthcare", 1, 0],
+      ["BKNG", "Booking Holdings", 121.56, 163.45, 1.74, "Consumer Discretionary", 1, 1],
+      ["PH", "Parker-Hannifin", 120.64, 956.70, 4.30, "Industrials", 1, 0],
+      ["COF", "Capital One Financial", 119.45, 198.58, -1.62, "미분류", 1, 0],
+      ["ADP", "Automatic Data Processing", 119.25, 302.08, -0.40, "Technology", 1, 1],
+      ["STX", "Seagate Technology Holdings", 116.19, 506.14, 9.78, "Technology", 1, 1],
+      ["PDD", "Pinduoduo", 113.00, 79.39, -1.33, "Consumer Discretionary", 0, 1],
+      ["ABNB", "Airbnb", 111.83, 190.33, 0.14, "Consumer Discretionary", 1, 1],
+      ["CVS", "CVS Health", 109.08, 85.26, 1.65, "Healthcare", 1, 0],
+      ["CME", "CME Group", 108.99, 304.51, -0.47, "미분류", 1, 0],
+      ["SO", "Southern Company", 108.93, 93.57, 1.34, "Utilities", 1, 0],
+      ["WDC", "Western Digital", 108.41, 289.62, 9.86, "Technology", 1, 1],
+      ["MAR", "Marriott International", 107.40, 417.08, 0.15, "Consumer Discretionary", 1, 1],
+      ["MRNA", "Moderna", 107.39, 269.00, 5.79, "Healthcare", 1, 1],
+      ["NOW", "ServiceNow", 106.65, 102.76, 0.79, "미분류", 1, 0],
+      ["MPC", "Marathon Petroleum", 106.13, 389.78, 4.59, "Energy", 1, 0],
+      ["HCA", "HCA Healthcare", 105.46, 504.87, 1.99, "Healthcare", 1, 0],
+      ["EQIX", "Equinix", 104.44, 1055.03, 4.17, "미분류", 1, 0],
+      ["BNY", "Bank of New York Mellon", 101.73, 151.18, 2.34, "Financials", 1, 0],
+      ["GLW", "Corning", 99.87, 115.94, 9.19, "미분류", 1, 0],
+      ["DUK", "Duke Energy", 99.87, 128.08, 0.22, "Utilities", 1, 0],
+      ["VLO", "Valero Energy", 99.50, 356.79, 3.02, "Energy", 1, 0],
+      ["BX", "Blackstone", 99.22, 124.07, 3.81, "Financials", 1, 0],
+      ["PSX", "Phillips 66", 98.69, 253.01, 2.98, "Energy", 1, 0],
+      // Remaining Nasdaq-100 constituents (ranks 48-100 in NDX100)
+      ["CEG", "Constellation Energy", 94.89, 267.81, -3.01, "Utilities", 1, 1],
+      ["REGN", "Regeneron Pharmaceuticals", 94.79, 916.28, -0.44, "Healthcare", 1, 1],
+      ["CSX", "CSX", 94.18, 51.09, 1.23, "Industrials", 1, 1],
+      ["ADBE", "Adobe", 92.11, 236.66, -0.25, "Technology", 1, 1],
+      ["CDNS", "Cadence Design Systems", 90.98, 331.60, -1.47, "Technology", 1, 1],
+      ["INTU", "Intuit", 90.96, 340.37, 0.57, "Technology", 1, 1],
+      ["FTNT", "Fortinet", 90.78, 123.57, 0.94, "Technology", 1, 1],
+      ["CTAS", "Cintas", 89.45, 225.27, 0.94, "Industrials", 1, 1],
+      ["MNST", "Monster Beverage", 88.74, 45.34, -0.71, "Consumer Staples", 1, 1],
+      ["SNPS", "Synopsys", 88.13, 459.88, -1.50, "Technology", 1, 1],
+      ["CMCSA", "Comcast", 87.82, 24.73, 1.00, "Communication Services", 1, 1],
+      ["MDLZ", "Mondelez International", 84.22, 66.53, 0.18, "Consumer Staples", 1, 1],
+      ["DASH", "DoorDash", 77.71, 178.24, -1.46, "Consumer Discretionary", 1, 1],
+      ["ROST", "Ross Stores", 76.33, 238.95, 0.81, "Consumer Discretionary", 1, 1],
+      ["MELI", "MercadoLibre", 75.57, 1490.53, -2.71, "Consumer Discretionary", 0, 1],
+      ["HON", "Honeywell International", 72.34, 228.23, -0.34, "Industrials", 1, 1],
+      ["ORLY", "O'Reilly Automotive", 71.70, 89.39, -0.45, "Consumer Discretionary", 1, 1],
+      ["AEP", "American Electric Power", 69.59, 127.80, -0.38, "Utilities", 1, 1],
+      ["MPWR", "Monolithic Power Systems", 66.19, 1357.26, -2.20, "Technology", 1, 1],
+      ["NXPI", "NXP Semiconductors", 65.91, 261.51, 1.89, "Technology", 1, 1],
+      ["DDOG", "Datadog", 64.41, 178.39, -0.70, "Technology", 1, 1],
+      ["FAST", "Fastenal Company", 62.92, 54.84, 0.50, "미분류", 1, 1],
+      ["PCAR", "PACCAR", 55.58, 105.56, -0.15, "Industrials", 1, 1],
+      ["IDXX", "IDEXX Laboratories", 54.87, 696.42, -1.43, "Healthcare", 1, 1],
+      ["ADSK", "Autodesk", 54.38, 260.19, -1.21, "Technology", 1, 1],
+      ["LITE", "Lumentum Holdings", 53.07, 585.26, -1.84, "Technology", 1, 1],
+      ["HONA", "Honeywell Aerospace", 52.77, 166.45, 1.04, "Industrials", 1, 1],
+      ["CCEP", "Coca-Cola Europacific Partners", 51.57, 117.56, 0.09, "Consumer Staples", 0, 1],
+      ["XEL", "Xcel Energy", 51.41, 80.10, -0.11, "Utilities", 1, 1],
+      ["MSTR", "MicroStrategy", 51.22, 121.00, -3.70, "Technology", 0, 1],
+      ["KDP", "Keurig Dr Pepper", 51.18, 37.61, 1.83, "Consumer Staples", 1, 1],
+      ["FANG", "Diamondback Energy", 49.71, 178.08, -0.05, "미분류", 1, 1],
+      ["PYPL", "PayPal Holdings", 48.84, 58.80, -2.07, "Financials", 1, 1],
+      ["BKR", "Baker Hughes Company", 47.43, 47.76, -1.40, "Energy", 1, 1],
+      ["EXC", "Exelon", 47.11, 45.53, -0.25, "미분류", 1, 1],
+      ["ROP", "Roper Technologies", 47.00, 474.61, 0.64, "Technology", 1, 1],
+      ["TRI", "Thomson Reuters", 46.98, 108.39, 0.12, "Industrials", 0, 1],
+      ["WDAY", "Workday", 45.51, 188.82, -0.73, "Technology", 1, 1],
+      ["FER", "Ferrovial S.E.", 43.82, 60.98, -0.65, "Industrials", 0, 1],
+      ["TTWO", "Take-Two Interactive", 41.97, 224.44, 8.39, "Communication Services", 1, 1],
+      ["PAYX", "Paychex", 41.37, 116.21, 1.27, "Technology", 1, 1],
+      ["RKLB", "Rocket Lab USA", 40.10, 62.72, 6.64, "Industrials", 0, 1],
+      ["TER", "Teradyne", 38.29, 245.27, -0.29, "Technology", 1, 1],
+      ["GEHC", "GE HealthCare Technologies", 37.82, 83.65, -0.47, "Healthcare", 1, 1],
+      ["ALAB", "Astera Labs", 37.76, 216.03, -0.53, "Technology", 0, 1],
+      ["NBIS", "Nebius Group", 36.42, 133.96, -5.32, "Communication Services", 0, 1],
+      ["ODFL", "Old Dominion Freight Line", 34.62, 168.01, -1.67, "Industrials", 1, 1],
+      ["MCHP", "Microchip Technology", 32.84, 60.35, -1.85, "Technology", 1, 1],
+      ["CPRT", "Copart", 29.93, 32.31, -0.43, "Industrials", 1, 1],
+      ["DXCM", "DexCom", 29.81, 79.92, -1.39, "미분류", 1, 1],
+      ["CRWV", "CoreWeave", 26.90, 48.78, -0.46, "미분류", 0, 1],
+      ["AXON", "Axon Enterprise", 24.64, 302.53, -0.24, "Industrials", 1, 1],
+      ["ALNY", "Alnylam Pharmaceuticals", 20.30, 151.54, -3.19, "Healthcare", 0, 1]
+    ];
+
+    // =========================================================================
+    // 2. Deterministic Historical Series Generator (2026-09-28 ~ 2026-11-30)
+    // =========================================================================
+    function mulberry32(seed) {
+      return function() {
+        let t = (seed += 0x6D2B79F5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function generateTradingDates(startStr, endStr) {
+      const holidays = new Set(["2026-11-26"]); // US Thanksgiving 2026
+      const dates = [];
+      const cur = new Date(startStr + "T00:00:00Z");
+      const end = new Date(endStr + "T00:00:00Z");
+      while (cur <= end) {
+        const day = cur.getUTCDay();
+        const iso = cur.toISOString().slice(0, 10);
+        if (day !== 0 && day !== 6 && !holidays.has(iso)) {
+          dates.push(iso);
+        }
+        cur.setUTCDate(cur.getUTCDate() + 1);
+      }
+      return dates;
+    }
+
+    function buildDefaultDataset() {
+      const dates = generateTradingDates("2026-09-28", "2026-11-30");
+      const rng = mulberry32(20261130);
+      const stockMeta = {};
+      const byDate = {};
+      dates.forEach(d => { byDate[d] = []; });
+
+      // Generate backward from latest trading day (2026-11-30) so latest matches Arincen baseline
+      BASELINE_STOCKS.forEach((row, idx) => {
+        const [ticker, name, capB, price, dayChgPct, sector, inSP500, inNDX] = row;
+        stockMeta[ticker] = { ticker, name, sector, inSP500: Boolean(inSP500), inNDX: Boolean(inNDX) };
+
+        // Slightly stronger drift/volatility around the 85-125 rank zone for realistic boundary crossings
+        const isBoundaryZone = capB >= 95 && capB <= 145;
+        const baseVol = isBoundaryZone ? 0.022 : 0.015;
+        const trendBias = isBoundaryZone ? (rng() - 0.48) * 0.0055 : (rng() - 0.49) * 0.0025;
+
+        const seriesCap = new Array(dates.length);
+        const seriesPrice = new Array(dates.length);
+        const seriesChg = new Array(dates.length);
+
+        const lastIdx = dates.length - 1;
+        seriesCap[lastIdx] = capB;
+        seriesPrice[lastIdx] = price;
+        seriesChg[lastIdx] = dayChgPct;
+
+        for (let i = lastIdx - 1; i >= 0; i--) {
+          // Box-Muller approx using 3 uniforms
+          const z = (rng() + rng() + rng() - 1.5) * 1.15;
+          const ret = i === lastIdx - 1 ? dayChgPct / 100 : (z * baseVol + trendBias);
+          const clampedRet = Math.max(-0.085, Math.min(0.095, ret));
+          const prevCap = seriesCap[i + 1] / (1 + clampedRet);
+          const prevPrice = seriesPrice[i + 1] / (1 + clampedRet);
+          seriesCap[i] = Math.max(5, Number(prevCap.toFixed(2)));
+          seriesPrice[i] = Math.max(1, Number(prevPrice.toFixed(2)));
+          if (i < lastIdx - 1) {
+            seriesChg[i + 1] = Number((clampedRet * 100).toFixed(2));
+          }
+        }
+        seriesChg[0] = Number(((rng() - 0.5) * 2.4).toFixed(2));
+
+        for (let i = 0; i < dates.length; i++) {
+          byDate[dates[i]].push({
+            ticker,
+            name,
+            sector,
+            inSP500: Boolean(inSP500),
+            inNDX: Boolean(inNDX),
+            marketCapB: seriesCap[i],
+            price: seriesPrice[i],
+            changePct: seriesChg[i]
+          });
+        }
+      });
+
+      return { dates, byDate, stockMeta, isCustom: false };
+    }
+
+    // =========================================================================
+    // 3. Application State
+    // =========================================================================
+    let dataset = buildDefaultDataset();
+    let state = {
+      universe: "COMBINED", // COMBINED | SP500 | NDX100
+      selectedDate: dataset.dates[dataset.dates.length - 1],
+      searchQuery: "",
+      statusFilter: "ALL",
+      sortCol: "rank",
+      sortDir: "asc"
+    };
+
+    let stockHistoryChartInstance = null;
+    let toastTimer = null;
+
+    // =========================================================================
+    // 4. Core Ranking & 1-Month Entry/Exit Engine (S&P 500 Top 100 ∪ NDX 100 Top 100)
+    // =========================================================================
+    function getDailySnapshot(dateStr, universe) {
+      const raw = dataset.byDate[dateStr] || [];
+
+      // Rank S&P 500 constituents
+      const spSorted = raw.filter(s => s.inSP500).sort((a, b) => b.marketCapB - a.marketCapB);
+      const spRankMap = new Map();
+      spSorted.forEach((s, idx) => spRankMap.set(s.ticker, idx + 1));
+
+      // Rank Nasdaq-100 constituents
+      const ndxSorted = raw.filter(s => s.inNDX).sort((a, b) => b.marketCapB - a.marketCapB);
+      const ndxRankMap = new Map();
+      ndxSorted.forEach((s, idx) => ndxRankMap.set(s.ticker, idx + 1));
+
+      // Annotate every stock with index ranks and whether it qualifies on this date
+      const enriched = raw
+        .filter(s => {
+          if (universe === "SP500") return s.inSP500;
+          if (universe === "NDX100") return s.inNDX;
+          return s.inSP500 || s.inNDX;
+        })
+        .sort((a, b) => b.marketCapB - a.marketCapB)
+        .map((s, idx) => {
+          const spRank = spRankMap.get(s.ticker) || null;
+          const ndxRank = ndxRankMap.get(s.ticker) || null;
+          let qualifies = false;
+          if (universe === "SP500") {
+            qualifies = spRank !== null && spRank <= 100;
+          } else if (universe === "NDX100") {
+            qualifies = ndxRank !== null && ndxRank <= 100;
+          } else {
+            // COMBINED: Union of S&P 500 Top 100 and Nasdaq-100 Top 100
+            qualifies = (spRank !== null && spRank <= 100) || (ndxRank !== null && ndxRank <= 100);
+          }
+          return {
+            ...s,
+            combinedRank: idx + 1,
+            spRank,
+            ndxRank,
+            qualifies
+          };
+        });
+
+      // Assign active rank (1..K) among qualifying stocks
+      let activeCounter = 0;
+      const allMap = new Map();
+      const activeList = [];
+      enriched.forEach(item => {
+        if (item.qualifies) {
+          activeCounter += 1;
+          item.rank = activeCounter;
+          activeList.push(item);
+        } else {
+          item.rank = null;
+        }
+        allMap.set(item.ticker, item);
+      });
+
+      const spCutoff = spSorted.length >= 100 ? { ...spSorted[99], rank: 100 } : (spSorted[spSorted.length - 1] || null);
+      const ndxCutoff = ndxSorted.length >= 100 ? { ...ndxSorted[99], rank: 100 } : (ndxSorted[ndxSorted.length - 1] || null);
+
+      return { enriched, activeList, allMap, spCutoff, ndxCutoff };
+    }
+
+    function subtractDays(dateStr, days) {
+      const d = new Date(dateStr + "T00:00:00Z");
+      d.setUTCDate(d.getUTCDate() - days);
+      return d.toISOString().slice(0, 10);
+    }
+
+    function computeRecentMonthMovements(selectedDate, universe) {
+      const windowStart = subtractDays(selectedDate, 30);
+      const dates = dataset.dates;
+      const selIdx = dates.indexOf(selectedDate);
+      if (selIdx <= 0) {
+        return { windowStart, enteredMap: new Map(), exitedMap: new Map() };
+      }
+
+      const relevantIndices = [];
+      for (let i = 0; i <= selIdx; i++) {
+        if (dates[i] >= windowStart) relevantIndices.push(i);
+      }
+      if (relevantIndices.length === 0) {
+        return { windowStart, enteredMap: new Map(), exitedMap: new Map() };
+      }
+
+      const startIdx = Math.max(0, relevantIndices[0] - 1);
+      const snapshots = {};
+      for (let i = startIdx; i <= selIdx; i++) {
+        snapshots[dates[i]] = getDailySnapshot(dates[i], universe).allMap;
+      }
+
+      const entered = [];
+      const exited = [];
+
+      for (let i = Math.max(1, relevantIndices[0]); i <= selIdx; i++) {
+        const prevDate = dates[i - 1];
+        const currDate = dates[i];
+        if (currDate < windowStart) continue;
+
+        const prevMap = snapshots[prevDate];
+        const currMap = snapshots[currDate];
+
+        currMap.forEach((currItem, ticker) => {
+          const prevItem = prevMap.get(ticker);
+          const wasIn = prevItem ? prevItem.qualifies : false;
+          const isIn = currItem.qualifies;
+
+          if (isIn && !wasIn) {
+            entered.push({
+              date: currDate,
+              ticker,
+              prevSpRank: prevItem ? prevItem.spRank : null,
+              currSpRank: currItem.spRank,
+              currRank: currItem.rank
+            });
+          }
+          if (wasIn && !isIn) {
+            exited.push({
+              date: currDate,
+              ticker,
+              prevSpRank: prevItem ? prevItem.spRank : null,
+              currSpRank: currItem.spRank,
+              prevRank: prevItem ? prevItem.rank : null
+            });
+          }
+        });
+      }
+
+      entered.sort((a, b) => b.date.localeCompare(a.date));
+      exited.sort((a, b) => b.date.localeCompare(a.date));
+
+      const enteredMap = new Map();
+      entered.forEach(ev => { if (!enteredMap.has(ev.ticker)) enteredMap.set(ev.ticker, ev); });
+
+      const exitedMap = new Map();
+      exited.forEach(ev => { if (!exitedMap.has(ev.ticker)) exitedMap.set(ev.ticker, ev); });
+
+      return { windowStart, enteredMap, exitedMap };
+    }
+
+    // =========================================================================
+    // 5. Formatting Helpers
+    // =========================================================================
+    function formatMarketCap(capB) {
+      if (capB == null || isNaN(capB)) return "-";
+      if (capB >= 1000) return `$${(capB / 1000).toFixed(2)}T`;
+      return `$${capB.toFixed(2)}B`;
+    }
+
+    function formatPrice(p) {
+      if (p == null || isNaN(p)) return "-";
+      return "$" + p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function formatPct(pct) {
+      if (pct == null || isNaN(pct)) return "0.00%";
+      const sign = pct > 0 ? "+" : "";
+      return `${sign}${pct.toFixed(2)}%`;
+    }
+
+    function renderIndexBadges(inSP500, inNDX) {
+      let html = "";
+      if (inSP500) {
+        html += `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">S&amp;P 500</span>`;
+      }
+      if (inNDX) {
+        html += `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-violet-50 text-violet-700 border border-violet-200">NDX 100</span>`;
+      }
+      return `<div class="flex items-center gap-1 flex-wrap">${html}</div>`;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
+    }
+
+    // =========================================================================
+    // 6. UI Rendering
+    // =========================================================================
+    function populateDateSelect() {
+      const sel = document.getElementById("dateSelect");
+      const datesDesc = [...dataset.dates].reverse();
+      sel.innerHTML = datesDesc
+        .map(d => `<option value="${d}">${d}</option>`)
+        .join("");
+      sel.value = state.selectedDate;
+
+      const picker = document.getElementById("datePicker");
+      picker.min = dataset.dates[0];
+      picker.max = dataset.dates[dataset.dates.length - 1];
+      picker.value = state.selectedDate;
+    }
+
+    function renderAll() {
+      // Update universe tab active styling
+      document.querySelectorAll(".universe-btn").forEach(btn => {
+        const active = btn.dataset.universe === state.universe;
+        btn.className = active
+          ? "universe-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-indigo-700 shadow-sm"
+          : "universe-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900";
+      });
+
+      // Sync date controls
+      const dateIdx = dataset.dates.indexOf(state.selectedDate);
+      document.getElementById("dateSelect").value = state.selectedDate;
+      document.getElementById("datePicker").value = state.selectedDate;
+      document.getElementById("prevDateBtn").disabled = dateIdx <= 0;
+      document.getElementById("nextDateBtn").disabled = dateIdx >= dataset.dates.length - 1;
+
+      // Compute today's snapshot and previous day's active ranks
+      const snap = getDailySnapshot(state.selectedDate, state.universe);
+      const prevDate = dateIdx > 0 ? dataset.dates[dateIdx - 1] : null;
+      const prevRankMap = new Map();
+      if (prevDate) {
+        const prevSnap = getDailySnapshot(prevDate, state.universe);
+        prevSnap.activeList.forEach(s => prevRankMap.set(s.ticker, s.rank));
+      }
+
+      // Compute 1-month movements
+      const mov = computeRecentMonthMovements(state.selectedDate, state.universe);
+
+      // Build combined table list:
+      // 1) All currently qualifying stocks (S&P 500 Top 100 ∪ NDX 100 Top 100 in COMBINED mode)
+      // 2) Any stock that dropped out within the last 30 days (not currently qualifying, but in mov.exitedMap)
+      const droppedList = [];
+      snap.enriched.forEach(item => {
+        if (!item.qualifies && mov.exitedMap.has(item.ticker)) {
+          droppedList.push({
+            ...item,
+            isDropped: true,
+            exitEv: mov.exitedMap.get(item.ticker),
+            entryEv: null
+          });
+        }
+      });
+
+      const activeWithFlags = snap.activeList.map(item => ({
+        ...item,
+        isDropped: false,
+        entryEv: mov.enteredMap.get(item.ticker) || null,
+        exitEv: null
+      }));
+
+      // Merge and keep natural market cap ordering for display
+      const displayPool = [...activeWithFlags, ...droppedList];
+      const newEntryCount = activeWithFlags.filter(s => s.entryEv !== null).length;
+      const droppedCount = droppedList.length;
+
+      // KPI Strip
+      const totalCapB = snap.activeList.reduce((sum, s) => sum + s.marketCapB, 0);
+      document.getElementById("kpiStockCount").textContent = `${displayPool.length}개`;
+      document.getElementById("kpiCountSub").textContent =
+        `현재 포함 ${snap.activeList.length}개 + 최근 1개월 이탈 ${droppedCount}개`;
+
+      document.getElementById("kpiTotalCap").textContent = formatMarketCap(totalCapB);
+      document.getElementById("kpiCapSub").textContent =
+        `현재 포함 ${snap.activeList.length}개 종목 합산 (${state.selectedDate})`;
+
+      const cutoff = state.universe === "NDX100" ? snap.ndxCutoff : snap.spCutoff;
+      document.getElementById("kpiCutoffTitle").textContent =
+        state.universe === "NDX100" ? "나스닥 100 100위 커트라인" : "S&P 500 100위 커트라인";
+      document.getElementById("kpiCutoffCap").textContent = cutoff ? formatMarketCap(cutoff.marketCapB) : "-";
+      document.getElementById("kpiCutoffStock").textContent = cutoff ? `100위 · ${cutoff.ticker} (${cutoff.name})` : "-";
+
+      const windowText = `${mov.windowStart} ~ ${state.selectedDate}`;
+      document.getElementById("kpiMovementSummary").innerHTML =
+        `<span class="text-emerald-700">진입 ${newEntryCount}</span> <span class="text-slate-300 mx-1">/</span> <span class="text-rose-700">이탈 ${droppedCount}</span>`;
+      document.getElementById("kpiWindowLabel").textContent = `기간: ${windowText}`;
+
+      // Table Headings
+      const headingMap = {
+        COMBINED: "S&P 500 100위 · 나스닥 100 100위 통합 순위표",
+        SP500: "S&P 500 시가총액 상위 100위 순위표",
+        NDX100: "나스닥 100 시가총액 상위 100위 순위표"
+      };
+      document.getElementById("tableHeadingText").textContent = headingMap[state.universe];
+      document.getElementById("tableDateTag").textContent = state.selectedDate;
+      document.getElementById("tableCountTag").textContent = `총 ${displayPool.length}종목`;
+
+      // Render Table
+      renderTop100Table(displayPool, prevRankMap);
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderTop100Table(displayPool, prevRankMap) {
+      const q = state.searchQuery.trim().toLowerCase();
+      let rows = displayPool.map(item => {
+        const prevRank = !item.isDropped && prevRankMap.has(item.ticker) ? prevRankMap.get(item.ticker) : null;
+        const rankDelta = !item.isDropped && prevRank !== null ? prevRank - item.rank : 0;
+        return { ...item, prevRank, rankDelta };
+      });
+
+      if (q) {
+        rows = rows.filter(r =>
+          r.ticker.toLowerCase().includes(q) || r.name.toLowerCase().includes(q)
+        );
+      }
+      if (state.statusFilter === "ACTIVE_ONLY") {
+        rows = rows.filter(r => !r.isDropped);
+      } else if (state.statusFilter === "NEW_ENTRY") {
+        rows = rows.filter(r => !r.isDropped && r.entryEv !== null);
+      } else if (state.statusFilter === "DROPPED") {
+        rows = rows.filter(r => r.isDropped);
+      } else if (state.statusFilter === "RANK_UP") {
+        rows = rows.filter(r => !r.isDropped && r.rankDelta > 0);
+      } else if (state.statusFilter === "RANK_DOWN") {
+        rows = rows.filter(r => !r.isDropped && r.rankDelta < 0);
+      }
+
+      // Sort (in rank sort, always place dropped stocks at the very bottom below all active stocks)
+      const dir = state.sortDir === "asc" ? 1 : -1;
+      rows.sort((a, b) => {
+        if (state.sortCol === "rank") {
+          if (a.isDropped !== b.isDropped) return a.isDropped ? 1 : -1;
+          if (a.isDropped && b.isDropped) return (b.marketCapB - a.marketCapB);
+          return (a.rank - b.rank) * dir;
+        }
+        if (state.sortCol === "marketCap") return (a.marketCapB - b.marketCapB) * dir;
+        if (state.sortCol === "changePct") return (a.changePct - b.changePct) * dir;
+        if (state.sortCol === "ticker") return a.ticker.localeCompare(b.ticker) * dir;
+        return 0;
+      });
+
+      // Update sort indicators
+      document.querySelectorAll(".sort-indicator").forEach(el => {
+        if (el.dataset.col === state.sortCol) {
+          el.textContent = state.sortDir === "asc" ? "▲" : "▼";
+        } else {
+          el.textContent = "";
+        }
+      });
+
+      const tbody = document.getElementById("top100TableBody");
+      const emptyEl = document.getElementById("tableEmptyState");
+
+      if (rows.length === 0) {
+        tbody.innerHTML = "";
+        emptyEl.classList.remove("hidden");
+        return;
+      }
+      emptyEl.classList.add("hidden");
+
+      tbody.innerHTML = rows.map(r => {
+        let rankCellHtml = "";
+        if (r.isDropped) {
+          rankCellHtml = `
+            <div class="flex items-center gap-1.5">
+              <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700">탈락</span>
+            </div>
+          `;
+        } else {
+          let deltaHtml = `<span class="text-[11px] text-slate-300">-</span>`;
+          if (r.rankDelta > 0) {
+            deltaHtml = `<span class="text-[11px] font-semibold text-emerald-600 tabular-nums">▲${r.rankDelta}</span>`;
+          } else if (r.rankDelta < 0) {
+            deltaHtml = `<span class="text-[11px] font-semibold text-rose-600 tabular-nums">▼${Math.abs(r.rankDelta)}</span>`;
+          }
+          rankCellHtml = `
+            <div class="flex items-center gap-2">
+              <span class="font-bold tabular-nums text-slate-900 w-7">${r.rank}</span>
+              ${deltaHtml}
+            </div>
+          `;
+        }
+
+        const pctClass = r.changePct > 0
+          ? "text-emerald-600 bg-emerald-50"
+          : r.changePct < 0
+            ? "text-rose-600 bg-rose-50"
+            : "text-slate-600 bg-slate-100";
+
+        let statusBadge = `<span class="text-xs text-slate-400">유지</span>`;
+        if (r.isDropped && r.exitEv) {
+          statusBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-800 tabular-nums">이탈 · ${r.exitEv.date.slice(5)} 탈락</span>`;
+        } else if (r.entryEv) {
+          statusBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 tabular-nums">NEW · ${r.entryEv.date.slice(5)} 진입</span>`;
+        }
+
+        const rowBg = r.isDropped
+          ? "bg-rose-50/40 hover:bg-rose-50/80"
+          : r.entryEv
+            ? "bg-emerald-50/25 hover:bg-emerald-50/60"
+            : "hover:bg-indigo-50/40";
+
+        return `
+          <tr class="stock-row cursor-pointer transition ${rowBg}" data-ticker="${r.ticker}">
+            <td class="py-3 pl-4 pr-2 whitespace-nowrap">
+              ${rankCellHtml}
+            </td>
+            <td class="py-3 px-3">
+              <div class="font-bold ${r.isDropped ? 'text-slate-600' : 'text-slate-900'}">${r.ticker}</div>
+              <div class="text-xs text-slate-500 truncate max-w-[180px] sm:max-w-[240px]">${r.name}</div>
+            </td>
+            <td class="py-3 px-3 whitespace-nowrap">
+              ${renderIndexBadges(r.inSP500, r.inNDX)}
+            </td>
+            <td class="py-3 px-3 text-right font-bold tabular-nums ${r.isDropped ? 'text-slate-600' : 'text-slate-900'} whitespace-nowrap">
+              ${formatMarketCap(r.marketCapB)}
+            </td>
+            <td class="py-3 px-3 text-right tabular-nums text-slate-600 hidden sm:table-cell whitespace-nowrap">
+              ${formatPrice(r.price)}
+            </td>
+            <td class="py-3 px-3 text-right whitespace-nowrap">
+              <span class="inline-block px-2 py-0.5 rounded-md text-xs font-semibold tabular-nums ${pctClass}">
+                ${formatPct(r.changePct)}
+              </span>
+            </td>
+            <td class="py-3 pl-3 pr-4 text-right whitespace-nowrap">
+              ${statusBadge}
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    // =========================================================================
+    // 7. Stock Detail Modal (30-Day Rank Trajectory)
+    // =========================================================================
+    function openStockModal(ticker) {
+      const windowStart = subtractDays(state.selectedDate, 30);
+      const selIdx = dataset.dates.indexOf(state.selectedDate);
+      const historyDates = [];
+      const ranks = [];
+      const caps = [];
+      let currentItem = null;
+
+      for (let i = 0; i <= selIdx; i++) {
+        const dStr = dataset.dates[i];
+        if (dStr < windowStart) continue;
+        const snap = getDailySnapshot(dStr, state.universe);
+        const found = snap.allMap.get(ticker);
+        if (found) {
+          historyDates.push(dStr);
+          // Plot S&P 500 rank if stock is in S&P 500 (or NDX rank if NDX-only) so 100th cutoff line is meaningful
+          const plotRank = state.universe === "NDX100"
+            ? found.ndxRank
+            : (found.spRank !== null ? found.spRank : found.ndxRank);
+          ranks.push(plotRank || found.combinedRank);
+          caps.push(found.marketCapB);
+          if (dStr === state.selectedDate) currentItem = found;
+        }
+      }
+
+      if (!currentItem) {
+        const meta = dataset.stockMeta[ticker];
+        if (!meta) return;
+        currentItem = { ...meta, rank: null, marketCapB: null };
+      }
+
+      const mov = computeRecentMonthMovements(state.selectedDate, state.universe);
+      const ent = mov.enteredMap.get(ticker);
+      const ext = mov.exitedMap.get(ticker);
+
+      document.getElementById("modalTicker").textContent = currentItem.ticker;
+      document.getElementById("modalName").textContent = currentItem.name;
+      document.getElementById("modalBadges").innerHTML = renderIndexBadges(currentItem.inSP500, currentItem.inNDX);
+      document.getElementById("modalRank").textContent = currentItem.qualifies ? `통합 ${currentItem.rank}위` : (currentItem.spRank ? `S&P ${currentItem.spRank}위 (이탈)` : "순위권 외");
+      document.getElementById("modalCap").textContent = formatMarketCap(currentItem.marketCapB);
+
+      const statusEl = document.getElementById("modalStatus");
+      if (ent && (!ext || ent.date >= ext.date)) {
+        statusEl.className = "text-xs font-bold mt-1.5 text-emerald-700";
+        statusEl.textContent = `${ent.date} 100위 진입`;
+      } else if (ext) {
+        statusEl.className = "text-xs font-bold mt-1.5 text-rose-700";
+        statusEl.textContent = `${ext.date} 100위 이탈`;
+      } else {
+        statusEl.className = "text-xs font-semibold mt-1.5 text-slate-500";
+        statusEl.textContent = "최근 1개월 변동 없음";
+      }
+
+      document.getElementById("modalRangeLabel").textContent =
+        historyDates.length ? `${historyDates[0]} ~ ${historyDates[historyDates.length - 1]}` : "";
+
+      const modal = document.getElementById("stockModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+
+      const ctx = document.getElementById("stockHistoryChart").getContext("2d");
+      if (stockHistoryChartInstance) stockHistoryChartInstance.destroy();
+
+      const minRank = Math.min(...ranks, 100);
+      const maxRank = Math.max(...ranks, 100);
+      const yMin = Math.max(1, minRank - 5);
+      const yMax = maxRank + 5;
+
+      stockHistoryChartInstance = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: historyDates.map(d => d.slice(5)),
+          datasets: [
+            {
+              label: "시가총액 순위",
+              data: ranks,
+              borderColor: "#4f46e5",
+              backgroundColor: "rgba(79, 70, 229, 0.08)",
+              fill: true,
+              tension: 0.25,
+              pointRadius: 3,
+              pointHoverRadius: 5
+            },
+            {
+              label: "100위 경계선",
+              data: historyDates.map(() => 100),
+              borderColor: "#e11d48",
+              borderDash: [5, 5],
+              borderWidth: 1.5,
+              pointRadius: 0,
+              fill: false
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  if (ctx.datasetIndex === 1) return " 100위 경계선";
+                  const capB = caps[ctx.dataIndex];
+                  return ` ${ctx.parsed.y}위 (시가총액 ${formatMarketCap(capB)})`;
+                }
+              }
+            }
+          },
+          scales: {
+            y: {
+              reverse: true,
+              min: yMin,
+              max: yMax,
+              ticks: {
+                stepSize: Math.max(1, Math.round((yMax - yMin) / 6)),
+                callback: v => `${v}위`,
+                font: { size: 11 }
+              },
+              grid: { color: "#f1f5f9" }
+            },
+            x: {
+              ticks: { font: { size: 10 }, maxRotation: 0 },
+              grid: { display: false }
+            }
+          }
+        }
+      });
+    }
+
+    function closeStockModal() {
+      const modal = document.getElementById("stockModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    // =========================================================================
+    // 8. CSV / JSON Export & Import
+    // =========================================================================
+    function exportCurrentTop100Csv() {
+      const snap = getDailySnapshot(state.selectedDate, state.universe);
+      const mov = computeRecentMonthMovements(state.selectedDate, state.universe);
+      const exportRows = [
+        ...snap.activeList.map(s => ({ ...s, isDropped: false })),
+        ...snap.enriched
+          .filter(s => !s.qualifies && mov.exitedMap.has(s.ticker))
+          .sort((a, b) => b.marketCapB - a.marketCapB)
+          .map(s => ({ ...s, isDropped: true }))
+      ];
+
+      const headers = ["Date", "TableRank", "SP500_Rank", "NDX100_Rank", "Ticker", "Name", "Sector", "MarketCap_B", "Price", "ChangePct", "Recent1M_Status"];
+      const lines = [headers.join(",")];
+      exportRows.forEach(s => {
+        const entryEv = !s.isDropped ? mov.enteredMap.get(s.ticker) : null;
+        const exitEv = s.isDropped ? mov.exitedMap.get(s.ticker) : null;
+        const statusStr = exitEv ? `이탈 (${exitEv.date})` : (entryEv ? `NEW (${entryEv.date} 진입)` : "유지");
+        const row = [
+          state.selectedDate,
+          s.isDropped ? "탈락" : s.rank,
+          s.spRank || "",
+          s.ndxRank || "",
+          s.ticker,
+          `"${(s.name || "").replace(/"/g, '""')}"`,
+          `"${(s.sector || "미분류").replace(/"/g, '""')}"`,
+          s.marketCapB,
+          s.price,
+          s.changePct,
+          statusStr
+        ];
+        lines.push(row.join(","));
+      });
+      const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `top100_union_${state.universe.toLowerCase()}_${state.selectedDate}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`${state.selectedDate} 통합 순위표(${exportRows.length}종목) CSV를 저장했습니다.`);
+    }
+
+    function downloadSampleCsv() {
+      const sampleLines = [
+        "date,ticker,name,inSP500,inNDX,marketCapB,price,sector",
+        "2026-11-27,AAPL,Apple,1,1,5050.2,347.8,Technology",
+        "2026-11-27,NVDA,NVIDIA,1,1,4280.5,177.2,Technology",
+        "2026-11-30,AAPL,Apple,1,1,5090.0,350.49,Technology",
+        "2026-11-30,NVDA,NVIDIA,1,1,4310.0,178.61,Technology"
+      ];
+      const blob = new Blob(["\uFEFF" + sampleLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "marketcap_daily_template.csv";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function parseImportedRecords(records) {
+      const byDate = {};
+      const stockMeta = {};
+      records.forEach(r => {
+        const d = String(r.date || "").trim();
+        const ticker = String(r.ticker || "").trim().toUpperCase();
+        const capB = Number(r.marketCapB);
+        if (!d || !ticker || isNaN(capB)) return;
+        const inSP500 = r.inSP500 === true || String(r.inSP500).toUpperCase() === "Y" || String(r.inSP500) === "1" || String(r.inSP500).toLowerCase() === "true";
+        const inNDX = r.inNDX === true || String(r.inNDX).toUpperCase() === "Y" || String(r.inNDX) === "1" || String(r.inNDX).toLowerCase() === "true";
+        const item = {
+          ticker,
+          name: String(r.name || ticker).trim(),
+          sector: String(r.sector || "미분류").trim(),
+          inSP500: inSP500 || (!inSP500 && !inNDX),
+          inNDX,
+          marketCapB: capB,
+          price: Number(r.price) || 0,
+          changePct: Number(r.changePct) || 0
+        };
+        if (!byDate[d]) byDate[d] = [];
+        byDate[d].push(item);
+        stockMeta[ticker] = { ticker, name: item.name, sector: item.sector, inSP500: item.inSP500, inNDX: item.inNDX };
+      });
+      const dates = Object.keys(byDate).sort();
+      if (dates.length === 0) return null;
+      return { dates, byDate, stockMeta, isCustom: true };
+    }
+
+    function handleFileUpload(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const text = String(reader.result || "").trim();
+          let records = [];
+          if (file.name.toLowerCase().endsWith(".json")) {
+            const parsed = JSON.parse(text);
+            records = Array.isArray(parsed) ? parsed : (parsed.records || []);
+          } else {
+            const lines = text.split(/\r?\n/).filter(Boolean);
+            const headers = lines[0].split(",").map(h => h.trim().replace(/^"|"$/g, ""));
+            for (let i = 1; i < lines.length; i++) {
+              const cols = lines[i].split(",").map(c => c.trim().replace(/^"|"$/g, ""));
+              const obj = {};
+              headers.forEach((h, idx) => { obj[h] = cols[idx]; });
+              records.push(obj);
+            }
+          }
+          const newDs = parseImportedRecords(records);
+          if (!newDs) {
+            showToast("유효한 데이터 행을 찾지 못했습니다. 템플릿 형식을 확인하세요.");
+            return;
+          }
+          dataset = newDs;
+          state.selectedDate = dataset.dates[dataset.dates.length - 1];
+          document.getElementById("dataSourceBadge").textContent = `사용자 업로드 데이터 (${dataset.dates.length}거래일)`;
+          populateDateSelect();
+          renderAll();
+          closeImportModal();
+          showToast(`${dataset.dates.length}개 거래일 데이터를 성공적으로 불러왔습니다.`);
+        } catch (err) {
+          showToast("파일 파싱 중 오류가 발생했습니다. CSV/JSON 형식을 확인하세요.");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function closeImportModal() {
+      const modal = document.getElementById("importModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    // =========================================================================
+    // 8.5 GitHub Pages Auto-Loader (./data/marketcap_daily.json)
+    // =========================================================================
+    async function loadHostedJsonData(isManual = false) {
+      const btn = document.getElementById("reloadLiveDataBtn");
+      if (btn) {
+        btn.disabled = true;
+        btn.classList.add("opacity-60");
+      }
+      try {
+        const res = await fetch(`./data/marketcap_daily.json?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const payload = await res.json();
+        const records = Array.isArray(payload) ? payload : (payload.records || []);
+        const newDs = parseImportedRecords(records);
+        if (!newDs) throw new Error("Empty dataset");
+
+        dataset = newDs;
+        state.selectedDate = dataset.dates[dataset.dates.length - 1];
+        const updatedLabel = payload.updatedAt ? ` · 갱신 ${payload.updatedAt}` : "";
+        document.getElementById("dataSourceBadge").textContent =
+          `Yahoo Finance 실데이터 (${dataset.dates.length}거래일${updatedLabel})`;
+        populateDateSelect();
+        renderAll();
+        if (isManual) {
+          showToast(`최신 실데이터(${dataset.dates[0]} ~ ${dataset.dates[dataset.dates.length - 1]})를 불러왔습니다.`);
+        }
+      } catch (err) {
+        document.getElementById("dataSourceBadge").textContent =
+          "기본 샘플 데이터 (Actions 실행 후 실데이터 자동 반영)";
+        if (isManual) {
+          showToast("data/marketcap_daily.json을 찾지 못했습니다. GitHub Actions를 먼저 1회 실행해 주세요.");
+        }
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.classList.remove("opacity-60");
+        }
+      }
+    }
+
+    // =========================================================================
+    // 9. Event Listeners & Init
+    // =========================================================================
+    function bindEvents() {
+      // Universe tabs
+      document.getElementById("universeTabs").addEventListener("click", e => {
+        const btn = e.target.closest(".universe-btn");
+        if (!btn) return;
+        state.universe = btn.dataset.universe;
+        renderAll();
+      });
+
+      // Date navigation
+      document.getElementById("prevDateBtn").addEventListener("click", () => {
+        const idx = dataset.dates.indexOf(state.selectedDate);
+        if (idx > 0) {
+          state.selectedDate = dataset.dates[idx - 1];
+          renderAll();
+        }
+      });
+
+      document.getElementById("nextDateBtn").addEventListener("click", () => {
+        const idx = dataset.dates.indexOf(state.selectedDate);
+        if (idx < dataset.dates.length - 1) {
+          state.selectedDate = dataset.dates[idx + 1];
+          renderAll();
+        }
+      });
+
+      document.getElementById("latestDateBtn").addEventListener("click", () => {
+        state.selectedDate = dataset.dates[dataset.dates.length - 1];
+        renderAll();
+      });
+
+      document.getElementById("dateSelect").addEventListener("change", e => {
+        state.selectedDate = e.target.value;
+        renderAll();
+      });
+
+      document.getElementById("datePicker").addEventListener("change", e => {
+        const picked = e.target.value;
+        if (!picked) return;
+        if (dataset.dates.includes(picked)) {
+          state.selectedDate = picked;
+        } else {
+          // Snap to nearest previous available trading day
+          const prev = [...dataset.dates].reverse().find(d => d <= picked) || dataset.dates[0];
+          state.selectedDate = prev;
+          showToast(`${picked}은 휴장일이어서 가장 가까운 거래일(${prev})로 이동했습니다.`);
+        }
+        renderAll();
+      });
+
+
+
+      // Search & Filters
+      document.getElementById("searchInput").addEventListener("input", e => {
+        state.searchQuery = e.target.value;
+        renderAll();
+      });
+      document.getElementById("statusFilter").addEventListener("change", e => {
+        state.statusFilter = e.target.value;
+        renderAll();
+      });
+
+      // Table Sorting
+      document.querySelectorAll("th[data-sort]").forEach(th => {
+        th.addEventListener("click", () => {
+          const col = th.dataset.sort;
+          if (state.sortCol === col) {
+            state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+          } else {
+            state.sortCol = col;
+            state.sortDir = col === "rank" || col === "ticker" ? "asc" : "desc";
+          }
+          renderAll();
+        });
+      });
+
+      // Click delegation for Stock Detail Modal
+      document.getElementById("top100TableBody").addEventListener("click", e => {
+        const row = e.target.closest(".stock-row");
+        if (row) openStockModal(row.dataset.ticker);
+      });
+
+
+      // Stock modal close
+      document.getElementById("closeStockModal").addEventListener("click", closeStockModal);
+      document.getElementById("stockModal").addEventListener("click", e => {
+        if (e.target.id === "stockModal") closeStockModal();
+      });
+
+      // Reload hosted real data button
+      document.getElementById("reloadLiveDataBtn").addEventListener("click", () => loadHostedJsonData(true));
+
+      // Export & Import buttons
+      document.getElementById("exportCsvBtn").addEventListener("click", exportCurrentTop100Csv);
+      document.getElementById("openImportBtn").addEventListener("click", () => {
+        const modal = document.getElementById("importModal");
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+      });
+      document.getElementById("closeImportModal").addEventListener("click", closeImportModal);
+      document.getElementById("importModal").addEventListener("click", e => {
+        if (e.target.id === "importModal") closeImportModal();
+      });
+      document.getElementById("fileInput").addEventListener("change", e => {
+        if (e.target.files && e.target.files[0]) {
+          handleFileUpload(e.target.files[0]);
+          e.target.value = "";
+        }
+      });
+      document.getElementById("downloadSampleCsvBtn").addEventListener("click", downloadSampleCsv);
+      document.getElementById("resetDefaultDataBtn").addEventListener("click", () => {
+        dataset = buildDefaultDataset();
+        state.selectedDate = dataset.dates[dataset.dates.length - 1];
+        document.getElementById("dataSourceBadge").textContent = "2026.11 기준 실데이터 + 일별 시뮬레이션";
+        populateDateSelect();
+        renderAll();
+        closeImportModal();
+        showToast("기본 데이터(2026.11 기준)로 복원했습니다.");
+      });
+
+      // Escape key closes modals
+      document.addEventListener("keydown", e => {
+        if (e.key === "Escape") {
+          closeStockModal();
+          closeImportModal();
+        }
+      });
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      populateDateSelect();
+      bindEvents();
+      renderAll();
+      loadHostedJsonData(false);
+    });
+  </script>
+</body>
+</html>
